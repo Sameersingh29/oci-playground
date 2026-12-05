@@ -26,23 +26,11 @@ data "oci_core_images" "ubuntu_arm" {
   sort_order               = "DESC"
 }
 
-# Create a new VCN
-resource "oci_core_vcn" "playground_vcn" {
-  compartment_id = var.compartment_ocid
-  cidr_block     = "10.0.0.0/16"
-  display_name   = "playground-vcn"
-  dns_label      = "playground"
-}
-
-# Create a public subnet
-resource "oci_core_subnet" "playground_subnet" {
-  compartment_id = var.compartment_ocid
-  vcn_id         = oci_core_vcn.playground_vcn.id
-  cidr_block     = "10.0.1.0/24"
-  display_name   = "playground-subnet"
-  dns_label      = "playgroundsub"
-  route_table_id = oci_core_vcn.playground_vcn.default_route_table_id
-  security_list_ids = [oci_core_vcn.playground_vcn.default_security_list_id]
+# Networking is already provisioned (managed locally); reference it by OCID
+# so CI runs with empty state only need to create the instance.
+locals {
+  vcn_ocid    = "ocid1.vcn.oc1.ap-mumbai-1.amaaaaaai6eicraaa3x5py4b4j37hfoocqphgtd72wwebgmi5p4dlj3ncs6q"
+  subnet_ocid = "ocid1.subnet.oc1.ap-mumbai-1.aaaaaaaai24qjiam4rgs7d2zd2huiqgayxn4okybwlsklrngonctoqqvtfaq"
 }
 
 # Create the Always Free ARM Instance
@@ -64,7 +52,7 @@ resource "oci_core_instance" "free_arm_vm" {
   }
 
   create_vnic_details {
-    subnet_id = oci_core_subnet.playground_subnet.id
+    subnet_id = local.subnet_ocid
     assign_public_ip = true
   }
 
