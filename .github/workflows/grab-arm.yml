@@ -70,9 +70,30 @@ jobs:
             echo "has_capacity=false" >> $GITHUB_OUTPUT
           fi
 
+      - name: Check for Existing Instance
+        id: guard
+        env:
+          OCI_CLI_SUPPRESS_FILE_PERMISSIONS_WARNING: True
+          SUPPRESS_LABEL_WARNING: True
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          COUNT=$(oci compute instance list \
+            --compartment-id ${{ secrets.OCI_CLI_TENANCY }} \
+            --lifecycle-state RUNNING \
+            --query "data[?\"shape\"=='VM.Standard.A1.Flex'] | length(@)" \
+            --raw-output)
+          echo "Existing A1 instances: $COUNT"
+          if [ "$COUNT" -gt 0 ]; then
+            echo "exists=true" >> $GITHUB_OUTPUT
+            echo "Instance already running - disabling workflow."
+            gh workflow disable "OCI ARM Capacity Grabber"
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
       - name: Terraform Apply for ${{ matrix.ad }}
         id: tf_apply
-        if: steps.check.outputs.has_capacity == 'true'
+        if: steps.check.outputs.has_capacity == 'true' && steps.guard.outputs.exists == 'false'
         env:
           TF_VAR_tenancy_ocid: ${{ secrets.OCI_CLI_TENANCY }}
           TF_VAR_compartment_ocid: ${{ secrets.OCI_CLI_TENANCY }}
@@ -84,7 +105,8 @@ jobs:
           terraform apply --auto-approve
 
       - name: Send Email Notification
-        if: steps.check.outputs.has_capacity == 'true' && success()
+        if: steps.check.outputs.has_capacity == 'true' && steps.guard.outputs.exists == 'false' && success()
+        continue-on-error: true
         uses: dawidd6/action-send-mail@v3
         with:
           server_address: smtp.gmail.com
